@@ -1,0 +1,24 @@
+# CloudDrift Configuration
+
+# AWS settings (optional — uses boto3 default credential chain if not set)
+aws:
+  region: "eu-west-1"
+  profile: ""          # AWS CLI profile name (leave empty for default)
+
+# GCP settings
+gcp:
+  project_id: ""       # Your GCP project ID
+
+# Scan settings
+scan:
+  max_resources: 1000  # Maximum resources to scan per service
+  timeout_seconds: 30  # Timeout per API call
+
+# Severity threshold for CI mode (critical/high/medium/low)
+ci_fail_on: "critical"
+
+# Compliance frameworks to include in output
+compliance_frameworks:
+  - "CIS AWS"
+  - "SOC2"
+  - "NIST"
