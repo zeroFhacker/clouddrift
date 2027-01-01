@@ -217,3 +217,37 @@ def test_finding_compliance_list():
     )
     assert len(f.compliance) == 3
     assert "CIS 1.5" in f.compliance
+
+
+# ── EC2 scanner IPv6 tests ────────────────────────────────────────────────────
+
+def test_ec2_scanner_flags_ipv6_open_security_group():
+    """A rule open via Ipv6Ranges/CidrIpv6 ::/0 must be flagged, not missed."""
+    from clouddrift.scanners.aws.ec2_scanner import EC2Scanner
+
+    class FakePaginator:
+        def paginate(self):
+            return [{"SecurityGroups": [{
+                "GroupId": "sg-123",
+                "GroupName": "open-ssh-v6",
+                "IpPermissions": [{
+                    "IpProtocol": "tcp",
+                    "FromPort": 22,
+                    "ToPort": 22,
+                    "IpRanges": [],
+                    "Ipv6Ranges": [{"CidrIpv6": "::/0"}],
+                }],
+            }]}]
+
+    class FakeEC2:
+        def get_paginator(self, name):
+            assert name == "describe_security_groups"
+            return FakePaginator()
+
+    scanner = EC2Scanner(config={}, report=ScanReport(provider=Provider.AWS))
+    result = ScannerResult(scanner_name="ec2", provider=Provider.AWS)
+    findings = scanner._check_security_groups(FakeEC2(), result)
+
+    assert len(findings) == 1
+    assert findings[0].severity == Severity.CRITICAL
+    assert "::/0" in findings[0].fix_cli
