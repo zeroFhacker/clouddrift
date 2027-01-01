@@ -74,8 +74,12 @@ class EC2Scanner(BaseScanner):
                         to_port = rule.get("ToPort", 65535)
                         protocol = rule.get("IpProtocol", "-1")
 
-                        for ip_range in rule.get("IpRanges", []):
-                            cidr = ip_range.get("CidrIp", "")
+                        # IPv4 ranges come back under IpRanges/CidrIp, IPv6
+                        # ranges under Ipv6Ranges/CidrIpv6 -- check both, or
+                        # a group open via ::/0 is never flagged.
+                        cidrs = [r.get("CidrIp", "") for r in rule.get("IpRanges", [])]
+                        cidrs += [r.get("CidrIpv6", "") for r in rule.get("Ipv6Ranges", [])]
+                        for cidr in cidrs:
                             if cidr in ("0.0.0.0/0", "::/0"):
                                 if protocol == "-1":
                                     findings.append(Finding(
@@ -90,7 +94,7 @@ class EC2Scanner(BaseScanner):
                                         service="ec2",
                                         resource_id=sg_id,
                                         resource_name=sg_name,
-                                        fix_cli=f"aws ec2 revoke-security-group-ingress --group-id {sg_id} --protocol all --cidr 0.0.0.0/0",
+                                        fix_cli=f"aws ec2 revoke-security-group-ingress --group-id {sg_id} --protocol all --cidr {cidr}",
                                         fix_console=f"https://console.aws.amazon.com/ec2/v2/home#SecurityGroups:groupId={sg_id}",
                                         compliance=["CIS AWS 5.2", "SOC2 CC6.6", "NIST SC-7"],
                                         tags=["ec2", "security-group", "open-access"],
@@ -104,7 +108,7 @@ class EC2Scanner(BaseScanner):
                                                 title=f"EC2: {service_name} (port {dangerous_port}) open to internet in '{sg_name}'",
                                                 description=(
                                                     f"Security group '{sg_name}' allows {service_name} access "
-                                                    f"(port {dangerous_port}) from the entire internet (0.0.0.0/0). "
+                                                    f"(port {dangerous_port}) from the entire internet ({cidr}). "
                                                     f"This means any attacker on the internet can attempt to connect."
                                                 ),
                                                 severity=severity,
@@ -115,7 +119,7 @@ class EC2Scanner(BaseScanner):
                                                 fix_cli=(
                                                     f"aws ec2 revoke-security-group-ingress "
                                                     f"--group-id {sg_id} "
-                                                    f"--protocol tcp --port {dangerous_port} --cidr 0.0.0.0/0"
+                                                    f"--protocol tcp --port {dangerous_port} --cidr {cidr}"
                                                 ),
                                                 fix_console=f"https://console.aws.amazon.com/ec2/v2/home#SecurityGroups:groupId={sg_id}",
                                                 compliance=["CIS AWS 5.2", "SOC2 CC6.6"],
